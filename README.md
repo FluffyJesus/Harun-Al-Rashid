@@ -90,4 +90,8 @@ Originally rigged with **three lateen masts**, xebecs excelled at sailing close 
 | `SpawnRootY` | `-1.6` | Boat root height above sea level (when using an island node) |
 | `MoorFront` / `MoorBack` | `""` | Optional dock bollard paths under `_shifting world` |
 
-> **Save slot compatibility:** Uses slots **`280–285`** (`SaveLoadManager.currentObjects` is expanded automatically). Check for conflicts if you run other custom ship mods.
+> **Compatibility:**
+> - **Save slots:** **`280–285`** (`280` boat, `281–284` mooring ropes, `285` anchor; `SaveLoadManager.currentObjects` is expanded automatically to at least `300`).
+> - **Walk cols offset:** **`(-850, 0, -200)`** (`WALK HARUN` under `walk cols`, layer `8`, tag `WalkColBoat`).
+>
+> Check for conflicts if you run other custom ship mods.
