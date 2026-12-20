@@ -78,6 +78,9 @@ Originally rigged with **three lateen masts**, xebecs excelled at sailing close 
 | **Fore / Main / Mizzen Shrouds** | Both Sides · Port Only |
 
 ### Hull, Artillery, Steering & Interior
+
+<img width="2560" height="1384" alt="image" src="https://github.com/user-attachments/assets/0afb4009-097d-454f-9070-109741450b0f" />
+
 | Slot | Options |
 |---|---|
 | **Steering** | Tiller · Helm Wheel *(±360°, wheel box & animated 3D steering ropes)* |
