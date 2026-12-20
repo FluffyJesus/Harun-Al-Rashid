@@ -12,7 +12,7 @@ namespace HarunShip
     {
         public const string Guid = "harun.ship";
         public const string Name = "HarunShip";
-        public const string Version = "1.0.1";
+        public const string Version = "1.1.0";
         internal static ManualLogSource Log;
         internal static Plugin Instance;
         internal static string Dir => Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
