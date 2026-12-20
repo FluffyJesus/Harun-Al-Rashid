@@ -12,7 +12,7 @@ namespace HarunShip
     {
         public const string Guid = "harun.ship";
         public const string Name = "HarunShip";
-        public const string Version = "1.0.0";
+        public const string Version = "1.0.1";
         internal static ManualLogSource Log;
         internal static Plugin Instance;
         internal static string Dir => Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
@@ -25,6 +25,8 @@ namespace HarunShip
         internal static ConfigEntry<float> SpawnHeading;
         internal static ConfigEntry<float> SpawnRootY;
         internal static ConfigEntry<string> MoorFront, MoorBack;
+
+        private Harmony _harmony;
 
         private void Awake()
         {
@@ -40,8 +42,15 @@ namespace HarunShip
             SpawnRootY = Config.Bind("Ship", "SpawnRootY", -1.6f, "Height of the boat root above sea level (when using an island node)");
             MoorFront = Config.Bind("Ship", "MoorFront", "", "Optional bow bollard path under _shifting world; empty = none");
             MoorBack = Config.Bind("Ship", "MoorBack", "", "Optional stern bollard path under _shifting world; empty = none");
-            Harmony.CreateAndPatchAll(typeof(Plugin).Assembly, Guid);
+            _harmony = Harmony.CreateAndPatchAll(typeof(Plugin).Assembly, Guid);
             Log.LogInfo(Name + " " + Version + " loaded");
+        }
+
+        private void Start()
+        {
+            // Runs after all plugins' Awake(), so DangerousWaters (if installed) is already loaded.
+            if (Enabled.Value && _harmony != null)
+                HarunGunPorts.TryInstall(_harmony);
         }
     }
 

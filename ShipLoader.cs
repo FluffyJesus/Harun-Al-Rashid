@@ -45,6 +45,8 @@ namespace HarunShip
             int k = 1;
             foreach (var r in Boat.GetComponentsInChildren<PickupableBoatMooringRope>(true))
             { var rs = r.GetComponent<SaveableObject>(); if (rs) rs.sceneIndex = index + k++; }
+            foreach (var mra in Boat.GetComponentsInChildren<MooringRopeLengthAdjuster>(true))
+            { var re = mra.GetComponent<RopeEffect>(); if (re) re.enabled = true; }
             var an = Boat.transform.Find("anchor (harun)");
             var asv = an ? an.GetComponent<SaveableObject>() : null; if (asv) asv.sceneIndex = index + 5;
             var ast = Boat.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Harun anchor stowed");
@@ -61,6 +63,7 @@ namespace HarunShip
 
             if (tagsTa) Tags(Boat.transform, tagsTa.text);
             if (linksTa) Links(Boat.transform, linksTa.text);
+            FixBundleShaders(Boat.transform);
 
             foreach (var tm in Boat.GetComponentsInChildren<TextMesh>(true))
                 if (tm.font) { var r = tm.GetComponent<MeshRenderer>(); if (r) r.sharedMaterial = tm.font.material; }
@@ -68,8 +71,11 @@ namespace HarunShip
             Particles(Boat.transform);
             Flags(Boat.transform);
             SetupTopmastSync(Boat.transform);
+            SetupSquareLiftBlocks(Boat.transform);
 			Boat.AddComponent<HarunDefaultRig>();
             SetupShroudSideSync(Boat.transform);
+            SetupHullDirtSync(Boat.transform);
+            HarunHelmRopes.Attach(Boat.transform);
             foreach (var rd in Boat.GetComponentsInChildren<Rudder>(true)) rd.gameObject.AddComponent<HarunRudderReset>();
             SetupOutlines(Boat.transform);
 
@@ -94,9 +100,9 @@ namespace HarunShip
                 new[] { "Xebec_Bulwark_Stanchions", "Xebec_Keel", "Xebec_Ladder_Hull_P__paint_trim", "Xebec_Ladder_Hull_S__paint_trim", "Xebec_Trim__paint_trim" },
                 new[] {
                     "Xebec_Bowsprit",
-                    "Xebec_Mast_Fore", "Xebec_Mast_Fore_Polacca", "Xebec_Topmast_Fore",
-                    "Xebec_Mast_Main", "Xebec_Mast_Main_Polacca", "Xebec_Topmast_Main",
-                    "Xebec_Mast_Mizzen", "Xebec_Mast_Mizzen_Polacca", "Xebec_Topmast_Mizzen"
+                    "Xebec_Mast_Fore", "Xebec_Mast_Fore_Polacca", "Xebec_Topmast_Fore", "Xebec_Topgallant_Fore",
+                    "Xebec_Mast_Main", "Xebec_Mast_Main_Polacca", "Xebec_Topmast_Main", "Xebec_Topgallant_Main",
+                    "Xebec_Mast_Mizzen", "Xebec_Mast_Mizzen_Polacca", "Xebec_Topmast_Mizzen", "Xebec_Topgallant_Mizzen"
                 }
             );
 
@@ -121,7 +127,7 @@ namespace HarunShip
             if (walk && walkCols)
             {
                 walk.SetParent(walkCols.transform, false);
-                walk.localPosition = new Vector3(-850f, 0f, -200f);
+                walk.localPosition = new Vector3(-850f, 0f, -100f);
                 walk.localRotation = Quaternion.identity;
             }
 
@@ -299,11 +305,46 @@ namespace HarunShip
             }
         }
 
+        /// Replaces AssetBundle-compiled Standard shaders with Sailwind's runtime Standard shader
+        /// so fog variants (FOG_LINEAR/EXP/EXP2) and game lighting/depth passes match vanilla ships.
+        internal static void FixBundleShaders(Transform root)
+        {
+            Shader std = Shader.Find("Standard");
+            if (std == null)
+            {
+                foreach (var s in Resources.FindObjectsOfTypeAll<Shader>())
+                    if (s && s.name == "Standard") { std = s; break; }
+            }
+            if (std == null) { L("FixBundleShaders: runtime Standard shader not found"); return; }
+
+            var seen = new HashSet<Material>();
+            int fixedCount = 0;
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!r) continue;
+                var mats = r.sharedMaterials;
+                if (mats == null) continue;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i];
+                    if (m == null || !seen.Add(m)) continue;
+                    if (m.shader != null && m.shader.name == "Standard" && m.shader != std)
+                    {
+                        int rq = m.renderQueue;
+                        m.shader = std;
+                        m.renderQueue = rq;
+                        fixedCount++;
+                    }
+                }
+            }
+            L("FixBundleShaders: reassigned runtime Standard shader on " + fixedCount + " materials");
+        }
+
         internal static void Flags(Transform root)
         {
-            // Крути длину и высоту независимо от родного флага dhow (1.42 ? 0.27 м, 81 вершина):
-            const float LengthMult = 2.80f; // 1.80 ? 2.56 м длиной
-            const float HeightMult = 1.28f; // 1.30 ? 0.35 м высотой у мачты
+            // РљСЂСѓС‚Рё РґР»РёРЅСѓ Рё РІС‹СЃРѕС‚Сѓ РЅРµР·Р°РІРёСЃРёРјРѕ РѕС‚ СЂРѕРґРЅРѕРіРѕ С„Р»Р°РіР° dhow (1.42 ? 0.27 Рј, 81 РІРµСЂС€РёРЅР°):
+            const float LengthMult = 2.80f; // 1.80 ? 2.56 Рј РґР»РёРЅРѕР№
+            const float HeightMult = 1.28f; // 1.30 ? 0.35 Рј РІС‹СЃРѕС‚РѕР№ Сѓ РјР°С‡С‚С‹
             var EmeraldColor = new Color(0.02f, 0.42f, 0.25f, 1f);
 
             var srcs = Resources.FindObjectsOfTypeAll<Cloth>()
@@ -336,7 +377,7 @@ namespace HarunShip
                         if (srcCoeffs[i].maxDistance < 0.001f) { pinCenter += vs[i]; pinCount++; }
                     if (pinCount > 0) pinCenter /= pinCount;
                 }
-                // В меше dhow: X = длина (1.42), Z = высота (0.27), Y = 0
+                // Р’ РјРµС€Рµ dhow: X = РґР»РёРЅР° (1.42), Z = РІС‹СЃРѕС‚Р° (0.27), Y = 0
                 customMesh = UnityEngine.Object.Instantiate(srcMesh);
                 for (int i = 0; i < vs.Length; i++)
                     vs[i] = new Vector3(vs[i].x * LengthMult, vs[i].y, vs[i].z * HeightMult);
@@ -365,7 +406,7 @@ namespace HarunShip
                 f.name = "flag";
                 f.transform.localPosition = -pinCenter;
                 f.transform.localRotation = Quaternion.identity;
-                f.transform.localScale = Vector3.one; // строго (1,1,1) — родная физика Cloth!
+                f.transform.localScale = Vector3.one; // СЃС‚СЂРѕРіРѕ (1,1,1) вЂ” СЂРѕРґРЅР°СЏ С„РёР·РёРєР° Cloth!
 
                 var fSmr = f.GetComponent<SkinnedMeshRenderer>();
                 var fCloth = f.GetComponent<Cloth>();
@@ -377,7 +418,7 @@ namespace HarunShip
                 }
                 if (fCloth)
                 {
-                    // Все родные параметры Cloth (maxD=?, bnd=0, str=0.99, dmp=0) не трогаем — только убираем лишний вес
+                    // Р’СЃРµ СЂРѕРґРЅС‹Рµ РїР°СЂР°РјРµС‚СЂС‹ Cloth (maxD=?, bnd=0, str=0.99, dmp=0) РЅРµ С‚СЂРѕРіР°РµРј вЂ” С‚РѕР»СЊРєРѕ СѓР±РёСЂР°РµРј Р»РёС€РЅРёР№ РІРµСЃ
                     if (srcCoeffs != null && srcCoeffs.Length > 0)
                         fCloth.coefficients = (ClothSkinningCoefficient[])srcCoeffs.Clone();
                     fCloth.useGravity = true;
@@ -433,11 +474,11 @@ namespace HarunShip
             Set("masts", mastR);
             Set("mainHullsExtra", new MeshRenderer[0]);
 
-            if (mainR.Length > 0) Set("paintedMainHullMat", new Material(mainR[0].sharedMaterial));
-            if (upperR.Length > 0) Set("paintedUpperHullMat", new Material(upperR[0].sharedMaterial));
-            if (roofR.Length > 0) Set("paintedRoofMat", new Material(roofR[0].sharedMaterial));
-            if (trimR.Length > 0) Set("paintedTrimMat", new Material(trimR[0].sharedMaterial));
-            if (mastR.Length > 0) Set("paintedMastMat", new Material(mastR[0].sharedMaterial));
+            if (mainR.Length > 0) Set("paintedMainHullMat", HarunPaint.MakePaintableMaterial(mainR[0].sharedMaterial));
+            if (upperR.Length > 0) Set("paintedUpperHullMat", HarunPaint.MakePaintableMaterial(upperR[0].sharedMaterial));
+            if (roofR.Length > 0) Set("paintedRoofMat", HarunPaint.MakePaintableMaterial(roofR[0].sharedMaterial));
+            if (trimR.Length > 0) Set("paintedTrimMat", HarunPaint.MakePaintableMaterial(trimR[0].sharedMaterial));
+            if (mastR.Length > 0) Set("paintedMastMat", HarunPaint.MakePaintableMaterial(mastR[0].sharedMaterial));
         }
 
         static void SetupOutlines(Transform boat)
@@ -488,8 +529,103 @@ namespace HarunShip
                 var tm = FindT("mast " + m + "_topmast");
                 var pol = FindT("mast " + m + "_polacca");
                 if (tm && pol) tm.gameObject.AddComponent<HarunTopmastVisualSync>().lowerPolacca = pol;
+                var tg = FindT("mast " + m + "_topgallant");
+                if (tg)
+                {
+                    var tgMast = tg.GetComponent<Mast>();
+                    if (tgMast)
+                    {
+                        tgMast.onlySquareSails = false; // prevent Sailwind spritsail height-lock
+                        tgMast.extraBottomHeight = 2.0f; // allow square sail foot below doubling so yard moves freely down
+                    }
+                    if (tm) tg.gameObject.AddComponent<HarunTopmastVisualSync>().lowerPolacca = tm;
+                }
             }
         }
+
+        /// Wires Mast.mastReefAttExtension on every non-stay mast so square sails' two yardarm lifts
+        /// attach to BOTH port & starboard masthead blocks (dhow template had empty mastReefAttExtension).
+        static void SetupSquareLiftBlocks(Transform boat)
+        {
+            foreach (var mast in boat.GetComponentsInChildren<Mast>(true))
+            {
+                if (!mast || mast.onlyStaysails || mast.mastReefAtt == null || mast.mastReefAtt.Length == 0) continue;
+                if (mast.mastReefAttExtension != null && mast.mastReefAttExtension.Length >= mast.mastReefAtt.Length
+                    && mast.mastReefAttExtension.All(t => t != null)) continue;
+
+                int n = mast.mastReefAtt.Length;
+                var ext = new Transform[n];
+                if (n >= 2 && mast.mastReefAtt[0] && mast.mastReefAtt[1])
+                {
+                    // Swap port & starboard blocks so each sail's two lifts go to opposite sides of the masthead
+                    for (int i = 0; i < n; i++)
+                        ext[i] = mast.mastReefAtt[(i + 1) % n];
+                }
+                else if (mast.mastReefAtt[0])
+                {
+                    // Single-sail mast (e.g. topgallant): mirror the single block across the ship's centerline (boat local X=0)
+                    var src = mast.mastReefAtt[0];
+                    Vector3 bp = boat.InverseTransformPoint(src.position);
+                    bp.x = -bp.x;
+                    var opp = new GameObject(src.name + " (opp)").transform;
+                    opp.SetParent(src.parent, false);
+                    opp.position = boat.TransformPoint(bp);
+                    opp.rotation = src.rotation;
+                    ext[0] = opp;
+                }
+                mast.mastReefAttExtension = ext;
+            }
+        }
+
+        static void SetupHullDirtSync(Transform boat)
+        {
+            var all = boat.GetComponentsInChildren<Transform>(true);
+            var portsRef = all.FirstOrDefault(x => x && x.name == "hull_dirt_ports_ref");
+            if (!portsRef || !portsRef.parent) return;
+            var hullT = portsRef.parent;
+            var mf = hullT.GetComponent<MeshFilter>();
+            var mc = hullT.GetComponent<MeshCollider>();
+            var refMf = portsRef.GetComponent<MeshFilter>();
+            if (!mf || !refMf || !mf.sharedMesh || !refMf.sharedMesh) return;
+
+            var bcp = boat.GetComponent<BoatCustomParts>();
+            if (!bcp || bcp.availableParts == null) return;
+            BoatPartOption portsOpt = null;
+            foreach (var part in bcp.availableParts)
+            {
+                if (part == null || part.partOptions == null) continue;
+                portsOpt = part.partOptions.FirstOrDefault(o => o && o.optionName == "Gunports Hull");
+                if (portsOpt) break;
+            }
+            if (!portsOpt) return;
+
+            var sync = portsOpt.gameObject.AddComponent<HarunHullDirtSync>();
+            sync.mf = mf;
+            sync.mc = mc;
+            sync.cleanMesh = mf.sharedMesh;
+            sync.portsMesh = refMf.sharedMesh;
+            L("hull dirt sync wired to Gunports Hull option");
+        }
+    }
+
+    internal class HarunHullDirtSync : MonoBehaviour
+    {
+        public MeshFilter mf;
+        public MeshCollider mc;
+        public Mesh cleanMesh;
+        public Mesh portsMesh;
+
+        void Apply(bool usePorts)
+        {
+            var target = usePorts ? portsMesh : cleanMesh;
+            if (!target) return;
+            if (mf && mf.sharedMesh != target) mf.sharedMesh = target;
+            if (mc && mc.sharedMesh != target) mc.sharedMesh = target;
+        }
+
+        void OnEnable() { Apply(true); }
+        void OnDisable() { Apply(false); }
+        void Start() { Apply(isActiveAndEnabled); }
     }
 
     internal class HarunOutlineProxy : MonoBehaviour
@@ -612,7 +748,7 @@ namespace HarunShip
         {
             try
             {
-                // Не перезаписываем, если какие-то паруса уже стоят
+                // РќРµ РїРµСЂРµР·Р°РїРёСЃС‹РІР°РµРј, РµСЃР»Рё РєР°РєРёРµ-С‚Рѕ РїР°СЂСѓСЃР° СѓР¶Рµ СЃС‚РѕСЏС‚
                 foreach (var m in GetComponentsInChildren<Mast>(true))
                     if (m && m.sails != null && m.sails.Count > 0) return;
 
@@ -653,7 +789,7 @@ namespace HarunShip
                 }
 
                 sailsField.SetValue(data, list);
-				// На новой игре: без бушприта, без бушпритных форштагов (с правильным носовым форштагом) и ванты Port Only
+				// РќР° РЅРѕРІРѕР№ РёРіСЂРµ: Р±РµР· Р±СѓС€РїСЂРёС‚Р°, Р±РµР· Р±СѓС€РїСЂРёС‚РЅС‹С… С„РѕСЂС€С‚Р°РіРѕРІ (СЃ РїСЂР°РІРёР»СЊРЅС‹Рј РЅРѕСЃРѕРІС‹Рј С„РѕСЂС€С‚Р°РіРѕРј) Рё РІР°РЅС‚С‹ Port Only
                 var partsField = data.GetType().GetField("partActiveOptions", F);
                 var bcp = GetComponent<BoatCustomParts>();
                 if (partsField != null && bcp != null && bcp.availableParts != null)
@@ -779,7 +915,7 @@ namespace HarunShip
     }
 
     /// Anchor stow on beakhead/bulwark (ported from San Juan's SJGrapnelStow).
-    /// Also keeps the anchor hanging straight nose-down in water (Sailwind's Anchor script forces com=(0.20,0,-0.20) = 45° tilt)
+    /// Also keeps the anchor hanging straight nose-down in water (Sailwind's Anchor script forces com=(0.20,0,-0.20) = 45В° tilt)
     /// and drops the anchor onto the seabed on a brand-new game so the ship stays put in the harbor.
     [DefaultExecutionOrder(1000)]
     internal class HarunAnchorStow : MonoBehaviour
@@ -967,8 +1103,8 @@ namespace HarunShip
         }
     }
 
-    /// Shares leftAngleWinch / rightAngleWinch between each polacca mast and its topmast so one pair of
-    /// square-sail brace winches controls any square sails on the lower mast and/or its topmast.
+    /// Shares leftAngleWinch / rightAngleWinch across each polacca mast, its topmast, and its topgallant
+    /// so one pair of square-sail brace winches controls all square sails across all 3 tiers.
     [HarmonyLib.HarmonyPatch(typeof(Mast), "UpdateControllerAttachments")]
     internal static class HarunSharedSquareWinchPatch
     {
@@ -981,48 +1117,47 @@ namespace HarunShip
                 prefix = n.Substring(0, n.Length - "_polacca".Length);
             else if (n.StartsWith("mast ") && n.EndsWith("_topmast"))
                 prefix = n.Substring(0, n.Length - "_topmast".Length);
+            else if (n.StartsWith("mast ") && n.EndsWith("_topgallant"))
+                prefix = n.Substring(0, n.Length - "_topgallant".Length);
             if (prefix == null) return;
 
             var parent = __instance.transform.parent;
             var polT = parent.Find(prefix + "_polacca");
             var topT = parent.Find(prefix + "_topmast");
-            if (!polT || !topT) return;
+            var tgT  = parent.Find(prefix + "_topgallant");
+            if (!polT) return;
             var pol = polT.GetComponent<Mast>();
-            var top = topT.GetComponent<Mast>();
-            if (!pol || !top || pol.leftAngleWinch == null || pol.leftAngleWinch.Length == 0
+            var top = topT ? topT.GetComponent<Mast>() : null;
+            var tg  = tgT  ? tgT.GetComponent<Mast>()  : null;
+            if (!pol || pol.leftAngleWinch == null || pol.leftAngleWinch.Length == 0
                 || pol.rightAngleWinch == null || pol.rightAngleWinch.Length == 0) return;
 
             var winL = pol.leftAngleWinch[0];
             var winR = pol.rightAngleWinch[0];
             if (!winL || !winR) return;
 
-            GameObject polSq = LowestSquare(pol);
-            GameObject topSq = LowestSquare(top);
+            // Collect lowest square sail from each tier in bottom-to-top order
+            var chain = new List<GameObject>(3);
+            var polSq = LowestSquare(pol); if (polSq != null) chain.Add(polSq);
+            var topSq = LowestSquare(top); if (topSq != null) chain.Add(topSq);
+            var tgSq  = LowestSquare(tg);  if (tgSq  != null) chain.Add(tgSq);
 
-            if (polSq != null)
+            if (chain.Count > 0)
             {
-                var sc = polSq.GetComponent<SailConnections>();
+                var lowest = chain[0];
+                var mir0 = lowest.GetComponent<SquareTopsailAngleMirror>();
+                if (mir0) UnityEngine.Object.Destroy(mir0);
+                var sc = lowest.GetComponent<SailConnections>();
                 if (sc && sc.angleControllerLeft && sc.angleControllerRight)
                 {
                     winL.AttachToController(sc.angleControllerLeft);
                     winR.AttachToController(sc.angleControllerRight);
                 }
-                if (topSq != null)
+                for (int i = 1; i < chain.Count; i++)
                 {
-                    var mir = topSq.GetComponent<SquareTopsailAngleMirror>();
-                    if (!mir) mir = topSq.AddComponent<SquareTopsailAngleMirror>();
-                    mir.sailBelow = polSq.GetComponent<HingeJoint>();
-                }
-            }
-            else if (topSq != null)
-            {
-                var mir = topSq.GetComponent<SquareTopsailAngleMirror>();
-                if (mir) UnityEngine.Object.Destroy(mir);
-                var sc = topSq.GetComponent<SailConnections>();
-                if (sc && sc.angleControllerLeft && sc.angleControllerRight)
-                {
-                    winL.AttachToController(sc.angleControllerLeft);
-                    winR.AttachToController(sc.angleControllerRight);
+                    var mir = chain[i].GetComponent<SquareTopsailAngleMirror>();
+                    if (!mir) mir = chain[i].AddComponent<SquareTopsailAngleMirror>();
+                    mir.sailBelow = chain[i - 1].GetComponent<HingeJoint>();
                 }
             }
             else
